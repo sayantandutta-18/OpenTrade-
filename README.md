@@ -4,122 +4,131 @@ Watch how big orders move the market.
 
 A simulated limit order book and market impact workbench. Offline-first · Reproducible · Honest about where every number comes from
 
-Show Image Show Image Show Image Show Image
-
-🎯 The idea · 🧠 Key concepts · 🔬 What you will explore · 🚀 Quick start · 📊 Progress · 🗺️ Roadmap · ❓ FAQ
+Status: 🟡 In development  |  Phase: 0 of 22  |  Mode: Prototype
 
 </div>
 
-[!WARNING] Prototype. Not investment advice. Every number in OpenTrade is labelled REAL, CALIBRATED, or SYNTHETIC. Simulated data is never shown as real market data.
+[!WARNING] Prototype. Not investment advice. Every number is labelled REAL, CALIBRATED, or SYNTHETIC. Simulated data is never shown as real market data.
 
-🎯 The idea
+📑 Contents
+🎯 Overview
+✨ Features
+🧠 Core concepts
+🏷️ Provenance
+🏗️ Architecture
+🚀 Quick start
+⚙️ Configuration
+🧪 Testing and quality
+🔐 Security
+📊 Progress
+🗺️ Roadmap
+📚 Documentation
+🤝 Contributing
+❓ FAQ
+📄 License
+🎯 Overview
 
-Imagine you want to buy 10,000 shares of a company. The price on your screen says $100, but you will not pay $100 for all of them. Each share you buy uses up the cheapest offers, so the price climbs as you go. The average price you end up paying is higher than the price you saw.
+Suppose you want to buy 10,000 shares. The screen says $100, but you will not pay $100 for all of them. Each share you buy uses up the cheapest sell offers, so the price climbs as you go. The average price you pay ends up higher than the price you saw.
 
-That extra cost is called market impact, and it is one of the least intuitive parts of trading. Most people learn about it from formulas. OpenTrade lets you watch it happen.
+That extra cost is called market impact. Most people learn about it from formulas. OpenTrade lets you watch it happen.
 
-You can:
+Who it is for	What they get
+🎓 Students of finance and market microstructure	See the square-root law with their own eyes
+📈 Curious investors	A feel for what trading actually costs
+🧑‍💻 Developers and researchers	A reproducible, tested market sandbox
+✨ Features
+	Feature	What it does	Status
+🔐	Accounts	Register, verify email, log in, reset password	🟡 Register done
+📖	Order book	Price-time priority with integer ticks	⏳ Planned
+🌊	Order flow	Random arrivals, power-law placement, trader types	⏳ Planned
+💥	Impact sweep	Cost vs. order size, with a log-log fit and 95% CI	⏳ Planned
+🌍	Universe map	Companies by headquarters, with a 6-company comparison	⏳ Planned
+📰	Market data and news	Quotes, history, and headlines, with demo mode	⏳ Planned
+🤖	AI analyst and chat	Answers grounded in saved results, with citations	⏳ Planned
+🧠 Core concepts
 
-📉 Place an order of any size and see exactly what it costs you.
-📈 Sweep through many sizes and plot how the cost grows.
-🔁 Repeat any experiment and get the same result, down to the last number.
-🏷️ Always know where a number came from, whether it is real data or a simulation.
-🧠 Key concepts explained
+Click any topic to expand it.
 
-Here are the ideas behind the project, in plain language.
+<details> <summary><b>📖 The order book</b></summary> <br>
 
-📖 The order book
+An exchange keeps two lists for each stock. Asks are sellers and their prices. Bids are buyers and their prices. The gap between the best bid and the best ask is the spread.
 
-An exchange keeps two lists of orders for each stock:
+Side	Price (ticks)	Quantity	Note
+Ask	103	500	
+Ask	102	200	
+Ask	101	300	Best ask, cheapest offer to buy
+			Spread: 1 tick
+Bid	100	250	Best bid, highest offer to sell
+Bid	99	400	
+Bid	98	150	
 
-Bids: people who want to buy, and the highest price they will pay.
-Asks: people who want to sell, and the lowest price they will accept.
-text
-        ASKS (sellers)                 price (ticks)
-     ┌──────────────────┐
-     │  qty 300  @ 101  │  ← best ask (cheapest offer to buy)
-     │  qty 200  @ 102  │
-     │  qty 500  @ 103  │
-     └──────────────────┘
-          ── spread: 1 tick ──  (gap between best bid and best ask)
-     ┌──────────────────┐
-     │  qty 250  @ 100  │  ← best bid (highest offer to sell)
-     │  qty 400  @ 99   │
-     │  qty 150  @ 98   │
-     └──────────────────┘
-        BIDS (buyers)
+A buy order at or above the best ask matches and trades. Any unfilled part stays in the book and waits.
 
-When someone places a buy order at or above the best ask, it matches and trades. Any unfilled part stays in the book and waits.
+</details> <details> <summary><b>⏱️ Price-time priority</b></summary> <br>
 
-⏱️ Price-time priority
+When two orders sit at the same price, the one that arrived first fills first. This is FIFO (first in, first out) within each price level. OpenTrade follows this rule exactly, so the same sequence of orders always gives the same trades.
 
-If two people offer the same price, the one who arrived first gets filled first. This is called FIFO (first in, first out) within each price level. OpenTrade follows this rule exactly.
+</details> <details> <summary><b>🔢 Integer ticks</b></summary> <br>
 
-🔢 Integer ticks
+Prices are stored as whole numbers of ticks, the smallest allowed price step. If one tick is $0.01, then $100.25 is stored as 10025. This avoids rounding errors, which can otherwise change which order fills first.
 
-Prices are stored as whole numbers of "ticks" (the smallest price step), not decimals. For example, if one tick is $0.01, then $100.25 is stored as 10025. This avoids tiny rounding errors that can change which order fills first.
+</details> <details> <summary><b>💥 Slippage and market impact</b></summary> <br>
+Slippage is the gap between the mid price when you placed the order and the average price you actually got.
+Market impact is the part of that gap caused by your own trade pushing the price.
 
-💥 Slippage and market impact
-Slippage is the gap between the price you expected (the mid price when you placed the order) and the average price you actually got.
-Market impact is the part of slippage caused by your own trade pushing the price.
+Example: mid price $100.00, average fill $100.42.
 
-Empirical studies of real markets often find that impact grows with the square root of order size. Doubling your order does not double the cost; the cost rises more slowly than that. OpenTrade fits this relationship on a log-log chart and reports the exponent with a confidence interval, so you can see whether a simulation matches the pattern.
+Quantity	Value
+Slippage	$0.42 per share
+In basis points	42 bps (0.42% of $100)
 
-🌊 Order flow
+Empirical studies of real markets often find that impact grows roughly with the square root of order size. Doubling the order does not double the cost. OpenTrade fits this relationship on a log-log chart and reports the exponent with a confidence interval, so you can check whether a simulation follows the pattern.
 
-A real market is never still. Traders keep sending limit orders, market orders, and cancellations. OpenTrade generates this flow with:
+</details> <details> <summary><b>🌊 Order flow</b></summary> <br>
 
-Random arrival times (Poisson process) for the basic model.
+A real market never stands still. Traders keep placing limit orders, market orders, and cancellations. OpenTrade models this with:
+
+Poisson arrivals: random arrival times for the basic model.
+Power-law placement: most orders sit close to the mid price, with a few far away.
 Trader types: noise traders (random), momentum traders (follow recent moves), and informed traders (know where the price is heading).
-Self-exciting bursts (Hawkes process, planned), where one trade makes more trades likely soon after. Real markets show this clustering.
-🏦 Market makers
+Hawkes bursts (planned): one trade makes more trades likely soon after, which reproduces the clustering seen in real markets.
+</details> <details> <summary><b>🏦 Market makers</b></summary> <br>
 
-A market maker quotes both a buy and a sell price, and earns the spread. But holding too much stock is risky, so the maker adjusts its quotes based on its inventory. OpenTrade includes an Avellaneda–Stoikov style maker (planned) and splits its profit into spread earned and losses to informed traders.
+A market maker quotes both a buy and a sell price and earns the spread. Holding too much stock is risky, so it adjusts its quotes according to its inventory. OpenTrade includes an Avellaneda–Stoikov style maker (planned) and separates its profit into spread earned and losses to informed traders.
 
-🔁 Reproducibility
+</details> <details> <summary><b>🔁 Reproducibility</b></summary> <br>
 
-Every run has a seed (a starting number for the random generator) and a saved configuration. The same seed and settings always produce the same trades. Each saved run gets a short fingerprint, so you can prove two experiments used identical settings.
+Every run has a seed, the starting value of the random generator, and a saved configuration. The same seed and settings always produce the same trades. Each run also gets a short fingerprint (12 characters, a SHA-256 hash of its settings), so two experiments can be proven to use identical settings.
 
-🔬 What you will explore
-	Experiment	What you learn
-💥	Impact sweep	How cost grows as order size grows, and whether it follows the square-root pattern
-⏳	Temporary vs. permanent impact	Whether a price push fades after the trade or stays
-📰	News shocks	Whether trading costs rise after a surprise headline, compared with calm periods
-🌍	Diversification	Whether "10 stocks" really behaves like 10 independent bets, or more like 3
-🧪	Execution strategies	Whether splitting a large order (TWAP, VWAP, participation rate) beats one big trade
-🤖	AI analyst and chatbot	Plain-language answers about your results, with citations and no invented numbers
-🖼️ What the workbench will look like
+</details>
+🏷️ Provenance
 
-These are planned screens, described in the specification. They are not built yet, and no numbers below are real output.
+Every output carries one of these labels. This is a core rule of the project.
 
-text
-┌──────────────────────────────────────────────────────────────┐
-│ ⚡ OpenTrade      [ DEMO · seed 42 ]        Prototype banner  │
-├──────────────────────────────────────────────────────────────┤
-│  🗺️  Universe map      📖 Order book        💥 Impact lab      │
-│                                                              │
-│  Market order size:  [ 10,000 ]   Side: [ Buy ]   [ Inject ] │
-│                                                              │
-│  Average fill:  100.42     Mid at arrival: 100.00            │
-│  Slippage:      42 bps     Label: 🔵 SYNTHETIC                │
-│                                                              │
-│  Slippage vs. size (log-log)            Fitted exponent      │
-│        ·                                 0.5x  [95% CI]      │
-│      ·  ·                                                    │
-│    ·                                                         │
-└──────────────────────────────────────────────────────────────┘
-🛡️ Built to be trusted
-🔒 Principle	What it means
-🏷️ Honest labels	Every number, chart, and sentence says whether it is REAL, CALIBRATED, or SYNTHETIC.
-🔁 Reproducible	Same seed and settings give the same result, every time.
-📴 Offline first	Demo mode works with no internet and no API keys.
-🔐 Private accounts	Passwords are hashed with Argon2id. Your saved runs belong only to you.
-🧱 Clean structure	The core engine has no UI or database code, so it can be tested and reused on its own.
+Label	Meaning
+🟢 REAL	Taken from a live or historical data source, with its source and timestamp shown
+🟡 CALIBRATED	Simulation settings fitted from real market statistics
+🔵 SYNTHETIC	Produced by the simulator or by bundled offline fixtures
+🏗️ Architecture
+
+The code is split into layers. Each layer may depend only on the layers below it. A test in tests/test_architecture.py enforces this.
+
+Layer	Responsibility	Status
+ui/	Streamlit pages and components	⏳ Planned
+services/	Accounts, runs, analysis, AI	🟡 Auth, security, errors, clock
+storage/	SQLite, migrations, parameterized queries	✅ Connection, migrations, users table
+adapters/	Market data, news, email, LLM	⏳ Planned
+engine/	Order book, flow, impact, market maker	⏳ Planned
+
+The engine/ layer is pure Python with no I/O and no UI code, so it can be tested and reused on its own.
+
 🚀 Quick start
 
 ⚠️ The web interface is not built yet. Today you can install the project, configure it, and run the test suite.
 
-1️⃣ Clone and install
+Requirements: Python 3.11 or later, and Git.
+
+1. Clone and install
 
 bash
 git clone https://github.com/sayantandutta-18/OpenTrade-.git
@@ -127,53 +136,69 @@ cd OpenTrade-
 python -m venv .venv
 
 source .venv/bin/activate        # macOS / Linux
-# .venv\Scripts\activate         # Windows
+.venv\Scripts\activate           # Windows
 
 pip install -e ".[dev]"
 
-2️⃣ Configure
+2. Configure
 
 bash
-cp .env.example .env
+cp .env.example .env             # Windows: copy .env.example .env
 
 Set OPENTRADE_SECRET_KEY in .env to a random value of at least 32 characters. Everything else has a safe default.
 
-3️⃣ Run the checks
+3. Run the checks
 
 bash
 pytest
 ruff check .
 black --check .
 mypy opentrade
+⚙️ Configuration
+
+Settings are read from environment variables (or .env) and checked at startup. The app refuses to start if a required value is missing.
+
+Variable	Required	Default	Purpose
+OPENTRADE_ENV	Yes	none	local, staging, or production
+OPENTRADE_SECRET_KEY	Yes	none	Signs tokens. At least 32 characters
+OPENTRADE_BASE_URL	Yes	none	Base URL used in email links
+OPENTRADE_DB_PATH	No	./data/opentrade.db	SQLite database file
+OPENTRADE_ALLOW_LIVE_DATA	No	false	Master switch for live market and news calls
+MARKET_PROVIDER	No	yfinance	Quote source (yfinance or twelvedata)
+LLM_PROVIDER	No	empty	Empty means the AI features run in demo mode
+
+Staging and production also require the SMTP_* settings for email. Local mode prints emails to the terminal instead of sending them.
+
+🧪 Testing and quality
+
+Tests run fully offline. A network blocker stops any test from reaching the internet.
+
+bash
+pytest -v          # all tests
+ruff check .       # lint
+black --check .    # formatting
+mypy opentrade     # type checks
+
+Every finished task has its own tests, and each test names the acceptance criterion it checks.
+
+🔐 Security
+Protection	How it works
+🔑 Password hashing	Argon2id. Plain passwords are never stored, logged, or returned
+🛡️ Common passwords	Rejected using a bundled list of 10,001 entries, verified by SHA-256
+🧱 SQL safety	All queries are parameterized, so user input cannot change the SQL
+🙈 No account enumeration	Registration returns the same response whether or not an email exists
+🧾 Safe logging	Secrets are redacted from logs and from the settings object
+
+Security issues should be reported privately. See docs/SECURITY.md for the full threat model.
+
 📊 Progress
 Task	What it covers	Status
 T0.1	Project skeleton and tooling	✅ Done
 T0.2	Settings loader with validation	✅ Done
 T0.3	Database connection and migrations	✅ Done
 T0.4	Password rules and Argon2id hashing	✅ Done
-T0.5	Registration (same response for every email)	✅ Done
+T0.5	Registration with an anti-enumeration response	✅ Done
 T0.6	Email verification	🔜 Next
-🏗️ How it's built
-
-The code is split into layers. Each layer may only depend on the layers below it, and a test checks this.
-
-text
-ui/          Streamlit pages                 ⏳ planned
-   ↓
-services/    Accounts, runs, analysis        ✅ auth, security, errors, clock
-   ↓
-storage/     SQLite, migrations, queries     ✅ connection, migrations, users table
-adapters/    Market data, news, email, AI    ⏳ planned
-
-engine/      Order book, flow, impact        ⏳ planned
-             (pure Python: no I/O, no UI)
-
-Security in place today
-
-🔑 Passwords are hashed with Argon2id and are never stored or logged in plain text.
-🛡️ Common passwords are rejected using a bundled list of 10,001 entries, checked with a SHA-256 fingerprint.
-🧱 Every database query is parameterized, so user input cannot change the SQL.
-🙈 Registration responses do not reveal whether an email is already in use.
 🗺️ Roadmap
 Phase	Focus	Status
 0	Foundations and accounts	🟡 In progress
@@ -185,24 +210,56 @@ Phase	Focus	Status
 9–15	Shocks, Hawkes flow, market maker, execution, cross-impact	⏳
 16–22	AI analyst, validation, performance, chatbot	⏳
 
-The full plan is in opentrade_roadmap.md. The detailed specification is in docs/.
+The full plan is in opentrade_roadmap.md.
 
-🏷️ Provenance
-Label	Meaning
-🟢 REAL	Taken from a live or historical data source, with its source and time shown
-🟡 CALIBRATED	Simulation settings fitted from real market statistics
-🔵 SYNTHETIC	Produced by the simulator or by bundled offline fixtures
+📚 Documentation
+
+The full specification lives in docs/.
+
+Document	What it covers
+IDEA.md	Why the project exists
+PRD.md	Goals, features, and scope
+SRS.md	Functional and non-functional requirements
+ACCEPTANCE_CRITERIA.md	Pass or fail tests for every feature
+SYSTEM_ARCHITECTURE.md	Layers and data flow
+API_SPEC.md	Every endpoint and error code
+DATABASE.md	Tables and rules
+SECURITY.md	Threat model and controls
+TASKS.md	Ordered task list with status
+DECISIONS.md	Architecture decision records
+🤝 Contributing
+
+This project is built task by task from the specification.
+
+Read docs/AGENTS.md for the rules.
+Pick the next task in docs/TASKS.md.
+Write the tests first, and name the acceptance criterion each test checks.
+Make the tests pass, then run ruff, black, and mypy.
+Update CHANGELOG.md and TASKS.md.
+
+Any new dependency needs an entry in DECISIONS.md. Any change to a requirement or acceptance criterion needs a new decision record first.
+
 ❓ FAQ
+<details> <summary><b>Is this a trading app?</b></summary> <br>
 
-Is this a trading app? No. It cannot place real orders, and it does not connect to any broker. It is a simulator for learning and research.
+No. It cannot place real orders and does not connect to any broker. It is a simulator for learning and research.
 
-Do I need an API key? No. Demo mode runs fully offline. Keys for market data and the AI features are optional and only add live data.
+</details> <details> <summary><b>Do I need an API key?</b></summary> <br>
 
-Why do the numbers look different from the real market? Simulations use settings that are set by hand or fitted from data. They show how a model behaves, not what the market will do.
+No. Demo mode runs fully offline. The keys for market data and AI are optional and only add live data.
 
-Can I trust the results? Trust the method, not a single number. Re-run with the same seed to check reproducibility, and compare against the labels on every output.
+</details> <details> <summary><b>Why don't the numbers match the real market?</b></summary> <br>
 
-Who is this for? Students of finance and market microstructure, curious investors who want a feel for trading costs, and developers who want a reproducible market sandbox.
+Simulations use settings that are either set by hand or fitted from data. They show how a model behaves, not what the market will do.
+
+</details> <details> <summary><b>How do I know a result is trustworthy?</b></summary> <br>
+
+Run it again with the same seed and compare the fingerprint. Then check the label on each output, and read the method rather than trusting a single number.
+
+</details>
+📄 License
+
+No license has been chosen yet. Until one is added, all rights are reserved by the author.
 
 ⚠️ Disclaimer
 
@@ -210,6 +267,6 @@ OpenTrade is a research and education project. Nothing it produces is financial 
 
 <div align="center">
 
-⭐ Follow the build. Star the repo to track progress.
+⭐ Star the repository to follow the build.
 
 </div>
