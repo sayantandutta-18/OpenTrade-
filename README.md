@@ -1,154 +1,213 @@
 <div align="center">
+⚡ OpenTrade
+Watch how big orders move the market.
 
-# ⚡ OpenTrade
+A simulated limit order book and market impact workbench. Offline-first · Reproducible · Honest about where every number comes from
 
-**Deterministic Limit Order Book & Market Microstructure Workbench**
+Show Image Show Image Show Image Show Image
 
-Simulate price-time priority order books, test execution algorithms, measure non-linear market impact, and explore cross-asset dynamics—offline-first and 100% reproducible.
-
-[Quickstart](#-quickstart) • [Features](#-what-you-can-do-with-opentrade) • [Architecture](#️-architecture) • [Testing](#-testing--quality-gates) • [Provenance](#️-provenance--disclaimer)
+🎯 The idea · 🧠 Key concepts · 🔬 What you will explore · 🚀 Quick start · 📊 Progress · 🗺️ Roadmap · ❓ FAQ
 
 </div>
 
----
+[!WARNING] Prototype. Not investment advice. Every number in OpenTrade is labelled REAL, CALIBRATED, or SYNTHETIC. Simulated data is never shown as real market data.
 
-> [!WARNING]
-> **Prototype. Not investment advice.**
-> OpenTrade is an educational and quantitative research platform. Every number, chart, and AI-generated insight carries an explicit provenance label (`REAL`, `CALIBRATED`, or `SYNTHETIC`).
+🎯 The idea
 
----
+Imagine you want to buy 10,000 shares of a company. The price on your screen says $100, but you will not pay $100 for all of them. Each share you buy uses up the cheapest offers, so the price climbs as you go. The average price you end up paying is higher than the price you saw.
 
-## 🎯 Why OpenTrade?
+That extra cost is called market impact, and it is one of the least intuitive parts of trading. Most people learn about it from formulas. OpenTrade lets you watch it happen.
 
-Understanding how large orders move markets requires seeing beneath top-of-book quotes. OpenTrade bridges the gap between textbook market microstructure theory and hands-on experimentation:
+You can:
 
-- **Zero External Keys Required:** Launch immediately in **Demo Mode** (`seed = 42`) with calibrated liquidity profiles, synthetic order flow, and bundled market/news fixtures.
-- **Bit-Identical Reproducibility:** Every simulation produces a canonical 12-character SHA-256 fingerprint (`RunConfig + seed + schema_version`) so experiments can be audited and re-run identically.
-- **Integer-Tick Precision:** Built from the ground up with exact integer-tick pricing (`price_ticks: int`) and strict FIFO queue tracking—eliminating floating-point drift in order matching.
+📉 Place an order of any size and see exactly what it costs you.
+📈 Sweep through many sizes and plot how the cost grows.
+🔁 Repeat any experiment and get the same result, down to the last number.
+🏷️ Always know where a number came from, whether it is real data or a simulation.
+🧠 Key concepts explained
 
----
+Here are the ideas behind the project, in plain language.
 
-## ✨ What You Can Do with OpenTrade
+📖 The order book
 
-| Module | Capabilities & Research Tools |
-|---|---|
-| 📊 **Matching Engine & Order Book** | Full price-time priority engine supporting `LIMIT`, `MARKET`, `IOC`, `FOK`, `POST_ONLY`, and `STOP` orders, iceberg display/hidden replenishment, lot-size enforcement, Self-Trade Prevention (`CANCEL_NEWEST` / `CANCEL_OLDEST`), and tagged queue-position tracking. |
-| 🌊 **Stochastic Flow & Dynamics** | Seeded Poisson arrivals, power-law placement distances, `NOISE` / `MOMENTUM` / `INFORMED` trader archetypes, self-exciting 1D Hawkes processes (Ogata's thinning), endogenous mid-price drift, scheduled liquidity shocks, and multi-book cross-impact. |
-| 📉 **Impact Lab & Execution Algos** | Single-order arrival-mid slippage, multi-size impact sweeps with OLS log-log power-law fitting (95% CI), temporary vs. permanent impact decay curves, and execution strategy benchmarking (`TWAP`, `VWAP`, `POV`, and Almgren–Chriss `IS`). |
-| 🏦 **Avellaneda–Stoikov Market Maker** | Inventory-aware reservation pricing and optimal spread quoting with exact decomposition of realized spread capture vs. inventory mark-to-market P&L. |
-| 🌍 **Global Universe & Profiles** | Interactive Universe Map across **195 global companies**, curated sector/region presets, 6-company comparison basket, missing-value-safe factor radar scoring, and cross-asset correlation & effective holdings analytics. |
-| 📰 **Market Data & News Lab** | Resilient Twelve Data quotes/OHLCV and XXE/HTML-sanitized RSS news feeds with 15-minute TTL caching, exponential-backoff retries, and paired **Calm vs. News Slippage** simulation comparisons. |
-| 🤖 **Guardrailed AI Analyst & Chat** | 4-prompt AI Analyst (`DEMO` / `LIVE`), verified numeric narrative summaries (every figure cross-checked against saved results), read-only screen assistant, and streaming chatbot with citations, advice refusal guardrails, and TTL-confirmed actions. |
+An exchange keeps two lists of orders for each stock:
 
----
+Bids: people who want to buy, and the highest price they will pay.
+Asks: people who want to sell, and the lowest price they will accept.
+text
+        ASKS (sellers)                 price (ticks)
+     ┌──────────────────┐
+     │  qty 300  @ 101  │  ← best ask (cheapest offer to buy)
+     │  qty 200  @ 102  │
+     │  qty 500  @ 103  │
+     └──────────────────┘
+          ── spread: 1 tick ──  (gap between best bid and best ask)
+     ┌──────────────────┐
+     │  qty 250  @ 100  │  ← best bid (highest offer to sell)
+     │  qty 400  @ 99   │
+     │  qty 150  @ 98   │
+     └──────────────────┘
+        BIDS (buyers)
 
-## 🚀 Quickstart
+When someone places a buy order at or above the best ask, it matches and trades. Any unfilled part stays in the book and waits.
 
-### 1. Clone & Install
+⏱️ Price-time priority
 
-```bash
+If two people offer the same price, the one who arrived first gets filled first. This is called FIFO (first in, first out) within each price level. OpenTrade follows this rule exactly.
+
+🔢 Integer ticks
+
+Prices are stored as whole numbers of "ticks" (the smallest price step), not decimals. For example, if one tick is $0.01, then $100.25 is stored as 10025. This avoids tiny rounding errors that can change which order fills first.
+
+💥 Slippage and market impact
+Slippage is the gap between the price you expected (the mid price when you placed the order) and the average price you actually got.
+Market impact is the part of slippage caused by your own trade pushing the price.
+
+Empirical studies of real markets often find that impact grows with the square root of order size. Doubling your order does not double the cost; the cost rises more slowly than that. OpenTrade fits this relationship on a log-log chart and reports the exponent with a confidence interval, so you can see whether a simulation matches the pattern.
+
+🌊 Order flow
+
+A real market is never still. Traders keep sending limit orders, market orders, and cancellations. OpenTrade generates this flow with:
+
+Random arrival times (Poisson process) for the basic model.
+Trader types: noise traders (random), momentum traders (follow recent moves), and informed traders (know where the price is heading).
+Self-exciting bursts (Hawkes process, planned), where one trade makes more trades likely soon after. Real markets show this clustering.
+🏦 Market makers
+
+A market maker quotes both a buy and a sell price, and earns the spread. But holding too much stock is risky, so the maker adjusts its quotes based on its inventory. OpenTrade includes an Avellaneda–Stoikov style maker (planned) and splits its profit into spread earned and losses to informed traders.
+
+🔁 Reproducibility
+
+Every run has a seed (a starting number for the random generator) and a saved configuration. The same seed and settings always produce the same trades. Each saved run gets a short fingerprint, so you can prove two experiments used identical settings.
+
+🔬 What you will explore
+	Experiment	What you learn
+💥	Impact sweep	How cost grows as order size grows, and whether it follows the square-root pattern
+⏳	Temporary vs. permanent impact	Whether a price push fades after the trade or stays
+📰	News shocks	Whether trading costs rise after a surprise headline, compared with calm periods
+🌍	Diversification	Whether "10 stocks" really behaves like 10 independent bets, or more like 3
+🧪	Execution strategies	Whether splitting a large order (TWAP, VWAP, participation rate) beats one big trade
+🤖	AI analyst and chatbot	Plain-language answers about your results, with citations and no invented numbers
+🖼️ What the workbench will look like
+
+These are planned screens, described in the specification. They are not built yet, and no numbers below are real output.
+
+text
+┌──────────────────────────────────────────────────────────────┐
+│ ⚡ OpenTrade      [ DEMO · seed 42 ]        Prototype banner  │
+├──────────────────────────────────────────────────────────────┤
+│  🗺️  Universe map      📖 Order book        💥 Impact lab      │
+│                                                              │
+│  Market order size:  [ 10,000 ]   Side: [ Buy ]   [ Inject ] │
+│                                                              │
+│  Average fill:  100.42     Mid at arrival: 100.00            │
+│  Slippage:      42 bps     Label: 🔵 SYNTHETIC                │
+│                                                              │
+│  Slippage vs. size (log-log)            Fitted exponent      │
+│        ·                                 0.5x  [95% CI]      │
+│      ·  ·                                                    │
+│    ·                                                         │
+└──────────────────────────────────────────────────────────────┘
+🛡️ Built to be trusted
+🔒 Principle	What it means
+🏷️ Honest labels	Every number, chart, and sentence says whether it is REAL, CALIBRATED, or SYNTHETIC.
+🔁 Reproducible	Same seed and settings give the same result, every time.
+📴 Offline first	Demo mode works with no internet and no API keys.
+🔐 Private accounts	Passwords are hashed with Argon2id. Your saved runs belong only to you.
+🧱 Clean structure	The core engine has no UI or database code, so it can be tested and reused on its own.
+🚀 Quick start
+
+⚠️ The web interface is not built yet. Today you can install the project, configure it, and run the test suite.
+
+1️⃣ Clone and install
+
+bash
 git clone https://github.com/sayantandutta-18/OpenTrade-.git
 cd OpenTrade-
 python -m venv .venv
 
-# Activate virtual environment:
 source .venv/bin/activate        # macOS / Linux
 # .venv\Scripts\activate         # Windows
 
 pip install -e ".[dev]"
-```
 
-### 2. Configure Environment
+2️⃣ Configure
 
-Create your local `.env` file from the template:
-
-```bash
+bash
 cp .env.example .env
-```
 
-| Variable | Required | Default | Purpose |
-|---|---|---|---|
-| `OPENTRADE_SECRET_KEY` | **Yes** | — | Cryptographic secret for session signing & CSRF tokens (min 32 chars) |
-| `OPENTRADE_ENV` | No | `local` | Runtime mode (`local`, `development`, `staging`, `production`) |
-| `OPENTRADE_DB_PATH` | No | `./data/opentrade.db` | Local SQLite database path (WAL mode + foreign keys enabled) |
-| `TWELVE_DATA_API_KEY` | No | `""` | Optional API key for live quotes/OHLCV (uses demo fallback if omitted) |
-| `LLM_API_KEY` | No | `""` | Optional API key for live AI Analyst & Chat (uses offline demo mode if omitted) |
+Set OPENTRADE_SECRET_KEY in .env to a random value of at least 32 characters. Everything else has a safe default.
 
-### 3. Launch the Workbench
+3️⃣ Run the checks
 
-```bash
-streamlit run opentrade/ui/app.py
-```
-
-Open `http://localhost:8501` in your browser and click **Start in demo mode** (`seed = 42`) to explore immediately—or register a local account to save, compare, and re-run simulations.
-
----
-
-## 🏗️ Architecture
-
-OpenTrade enforces strict one-way dependency boundaries verified automatically by `tests/test_architecture.py`:
-
-```text
-┌─────────────────────────────────────────────────────────────────┐
-│  opentrade/ui/          Streamlit Views, Centralized State & UI │
-└────────────────────────────────┬────────────────────────────────┘
-                                 │ calls services & config only
-                                 ▼
-┌─────────────────────────────────────────────────────────────────┐
-│  opentrade/services/    Auth, Runs, Universe, Analytics & AI    │
-└──────────────┬─────────────────────────────────┬────────────────┘
-               │                                 │
-               ▼                                 ▼
-┌──────────────────────────────┐   ┌──────────────────────────────┐
-│  opentrade/storage/          │   │  opentrade/adapters/         │
-│  SQLite WAL, Migrations &    │   │  Twelve Data, RSS News,      │
-│  Parameterized Repositories  │   │  Email & Guardrailed LLM     │
-└──────────────────────────────┘   └──────────────────────────────┘
-
-┌─────────────────────────────────────────────────────────────────┐
-│  opentrade/engine/      Pure LOB, Matching, Flow, Impact & MM   │
-│  (100% Isolated: Python Stdlib + Optional Numba Fallback Only)  │
-└─────────────────────────────────────────────────────────────────┘
-```
-
-### Security & Engineering Highlights
-
-- **Account & Session Security:** Argon2id password hashing, sliding-window sessions, CSRF protection, 5-attempt brute-force lockout, IP rate limiting, secret log redaction, and strict per-user `404` ownership isolation.
-- **AI & Feed Safety:** Prompt-injection `DATA_JSON` isolation, investment-advice refusal guardrails, TTL-gated state actions, `DOCTYPE`/`ENTITY` XML guards, and zero `unsafe_allow_html=True` on external or user content.
-- **Optional Acceleration:** Stylized-fact validation and hot numerical loops include optional Numba `@njit` kernels with verified pure-Python parity.
-
----
-
-## 🧪 Testing & Quality Gates
-
-The entire test suite runs **100% offline** with live network sockets blocked by default (`tests/conftest.py`).
-
-```bash
-# Run all 260 unit, property, contract, persistence, UI, accessibility & security tests
-pytest -v
-
-# Run linting, formatting, and static type checks
+bash
+pytest
 ruff check .
 black --check .
-mypy opentrade tests
-```
+mypy opentrade
+📊 Progress
+Task	What it covers	Status
+T0.1	Project skeleton and tooling	✅ Done
+T0.2	Settings loader with validation	✅ Done
+T0.3	Database connection and migrations	✅ Done
+T0.4	Password rules and Argon2id hashing	✅ Done
+T0.5	Registration (same response for every email)	✅ Done
+T0.6	Email verification	🔜 Next
+🏗️ How it's built
 
-### Optional Offline Profile Calibration
+The code is split into layers. Each layer may only depend on the layers below it, and a test checks this.
 
-To recalibrate `data/calibrated_profiles.json` from historical market data outside of automated tests:
+text
+ui/          Streamlit pages                 ⏳ planned
+   ↓
+services/    Accounts, runs, analysis        ✅ auth, security, errors, clock
+   ↓
+storage/     SQLite, migrations, queries     ✅ connection, migrations, users table
+adapters/    Market data, news, email, AI    ⏳ planned
 
-```bash
-python scripts/calibrate_profiles.py
-```
+engine/      Order book, flow, impact        ⏳ planned
+             (pure Python: no I/O, no UI)
 
----
+Security in place today
 
-## 🏷️ Provenance & Disclaimer
+🔑 Passwords are hashed with Argon2id and are never stored or logged in plain text.
+🛡️ Common passwords are rejected using a bundled list of 10,001 entries, checked with a SHA-256 fingerprint.
+🧱 Every database query is parameterized, so user input cannot change the SQL.
+🙈 Registration responses do not reveal whether an email is already in use.
+🗺️ Roadmap
+Phase	Focus	Status
+0	Foundations and accounts	🟡 In progress
+1	Order book and matching engine	⏳
+2	Synthetic order flow	⏳
+3	Impact experiment and simulator	⏳
+4–6	Companies, universe map, profiles	⏳
+7–8	Market data and news	⏳
+9–15	Shocks, Hawkes flow, market maker, execution, cross-impact	⏳
+16–22	AI analyst, validation, performance, chatbot	⏳
 
-Every metric, visualization, and generated sentence in OpenTrade displays its exact data origin:
+The full plan is in opentrade_roadmap.md. The detailed specification is in docs/.
 
-- 🟢 **`REAL`** — Live or historical quotes, OHLCV bars, and RSS headlines retrieved from configured providers with source and timestamp metadata.
-- 🟡 **`CALIBRATED`** — Microstructure parameters fitted from historical market statistics (spread, depth, and volatility regimes).
-- 🔵 **`SYNTHETIC` / `DEMO`** — Outputs generated deterministically by OpenTrade's order book, stochastic flow, impact models, or bundled offline fixtures.
+🏷️ Provenance
+Label	Meaning
+🟢 REAL	Taken from a live or historical data source, with its source and time shown
+🟡 CALIBRATED	Simulation settings fitted from real market statistics
+🔵 SYNTHETIC	Produced by the simulator or by bundled offline fixtures
+❓ FAQ
 
-*OpenTrade is built strictly for research, education, and software engineering demonstration. Nothing produced by this software constitutes financial or investment advice.*
+Is this a trading app? No. It cannot place real orders, and it does not connect to any broker. It is a simulator for learning and research.
+
+Do I need an API key? No. Demo mode runs fully offline. Keys for market data and the AI features are optional and only add live data.
+
+Why do the numbers look different from the real market? Simulations use settings that are set by hand or fitted from data. They show how a model behaves, not what the market will do.
+
+Can I trust the results? Trust the method, not a single number. Re-run with the same seed to check reproducibility, and compare against the labels on every output.
+
+Who is this for? Students of finance and market microstructure, curious investors who want a feel for trading costs, and developers who want a reproducible market sandbox.
+
+⚠️ Disclaimer
+
+OpenTrade is a research and education project. Nothing it produces is financial or investment advice. Do not make real trading decisions based on it.
+
+<div align="center">
+
+⭐ Follow the build. Star the repo to track p
