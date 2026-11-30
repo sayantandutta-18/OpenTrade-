@@ -210,4 +210,6 @@ OpenTrade is a research and education project. Nothing it produces is financial 
 
 <div align="center">
 
-⭐ Follow the build. Star the repo to track p
+⭐ Follow the build. Star the repo to track progress.
+
+</div>
